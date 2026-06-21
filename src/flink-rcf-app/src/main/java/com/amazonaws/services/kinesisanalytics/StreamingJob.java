@@ -186,8 +186,55 @@ public class StreamingJob extends AnomalyDetector {
 		int batchSize = Integer.parseInt(parameter.get("TimeStreamIngestBatchSize", "50"));
 
 		TimestreamInitializer timestreamInitializer = new TimestreamInitializer(region);
-		timestreamInitializer.createDatabase(databaseName);
-		timestreamInitializer.createTable(databaseName, tableName);
+
+		TimestreamInitializer.InitializationResult dbResult = timestreamInitializer.createDatabase(databaseName);
+		if (!dbResult.isSuccess()) {
+			System.err.println("============================================================");
+			System.err.println("ERROR: Failed to initialize database [" + databaseName + "]");
+			System.err.println("Error: " + dbResult.getErrorMessage());
+			System.err.println("Repair actions:");
+			for (String action : dbResult.getRepairActions()) {
+				System.err.println("  " + action);
+			}
+			System.err.println("============================================================");
+			throw new RuntimeException("Database initialization failed: " + dbResult.getErrorMessage());
+		}
+		if (dbResult.hasChanges()) {
+			System.out.println("Database initialization completed with changes:");
+			for (TimestreamInitializer.SchemaDiff diff : dbResult.getDiffs()) {
+				System.out.println("  " + diff);
+			}
+		}
+
+		TimestreamInitializer.InitializationResult tableResult = timestreamInitializer.createTable(databaseName, tableName);
+		if (!tableResult.isSuccess()) {
+			System.err.println("============================================================");
+			System.err.println("ERROR: Failed to initialize table [" + databaseName + "." + tableName + "]");
+			System.err.println("Error: " + tableResult.getErrorMessage());
+			System.err.println("Schema diffs:");
+			for (TimestreamInitializer.SchemaDiff diff : tableResult.getDiffs()) {
+				System.err.println("  " + diff);
+			}
+			System.err.println("Repair actions:");
+			for (String action : tableResult.getRepairActions()) {
+				System.err.println("  " + action);
+			}
+			System.err.println("============================================================");
+			throw new RuntimeException("Table initialization failed: " + tableResult.getErrorMessage());
+		}
+		if (tableResult.hasChanges()) {
+			System.out.println("Table initialization completed with changes:");
+			for (TimestreamInitializer.SchemaDiff diff : tableResult.getDiffs()) {
+				System.out.println("  " + diff);
+			}
+			if (!tableResult.getRepairActions().isEmpty()) {
+				System.out.println("Available actions:");
+				for (String action : tableResult.getRepairActions()) {
+					System.out.println("  " + action);
+				}
+			}
+		}
+
 		//timestreamInitializer.createTable(databaseName, tableName2);
 
 		final OutputTag<String> outputTag = new OutputTag<String>("side-output") {};
